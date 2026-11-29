@@ -14,11 +14,18 @@ import RewardsScreen from './components/RewardsScreen.jsx';
 import TopUpModal from './components/TopUpModal.jsx';
 import ReceiptModal from './components/ReceiptModal.jsx';
 import LoginModal from './components/LoginModal.jsx';
+import AdminDashboard from './components/AdminDashboard.jsx';
 
 import { 
   fetchSupabaseProducts, 
+  fetchSupabaseRewards,
+  fetchSupabaseOrders,
   fetchProfileByAuthId,
+  updateSupabaseProfile,
   createSupabaseOrder, 
+  createSupabaseVoucher,
+  validateCouponCode,
+  markVoucherRedeemed,
   isSupabaseConfigured,
   onAuthStateChange,
   signOut
@@ -270,6 +277,7 @@ export default function App() {
   // Always start as guest
   const [user, setUser] = useState(GUEST_USER);
   const [cart, setCart] = useState([]);
+  const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [orders, setOrders] = useState(INITIAL_ORDERS);
   const [rewards, setRewards] = useState(INITIAL_REWARDS);
 
@@ -286,28 +294,27 @@ export default function App() {
   // ── Auth state listener ───────────────────────────────────────────────────
   useEffect(() => {
     const unsubscribe = onAuthStateChange(async (event, session) => {
-      if (event === 'SIGNED_IN' && session?.user) {
-        // Fetch real profile from DB
-        const profile = await fetchProfileByAuthId(session.user.id);
+      if ((event === 'SIGNED_IN' || event === 'INITIAL_SESSION') && session?.user) {
+        const profile = await fetchProfileByAuthId(session.user.id, session.user.email);
+        const resolvedId = profile?.id || session.user.id;
         if (profile) {
           setUser({
-            id: profile.student_id || session.user.id,
-            name: profile.full_name || session.user.email,
-            email: session.user.email,
+            id: resolvedId,
+            name: profile.name || session.user.email,
+            email: profile.email || session.user.email,
             role: profile.role || 'Student',
             department: profile.department || '',
             campus: profile.campus || 'Main Campus',
-            balance: profile.balance || 0,
-            points: profile.points || 0,
+            balance: Number(profile.balance || 0),
+            points: Number(profile.points || 0),
             isGuest: false
           });
         } else {
-          // Profile not yet in DB — use auth info as fallback
           setUser({
-            id: session.user.id,
+            id: resolvedId,
             name: session.user.user_metadata?.full_name || session.user.email,
             email: session.user.email,
-            role: 'Student',
+            role: session.user.user_metadata?.role || 'Student',
             department: '',
             campus: 'Main Campus',
             balance: 0,
@@ -315,31 +322,47 @@ export default function App() {
             isGuest: false
           });
         }
+        const sbOrders = await fetchSupabaseOrders(resolvedId);
+        if (sbOrders) setOrders(sbOrders);
       } else if (event === 'SIGNED_OUT') {
         setUser(GUEST_USER);
+        setAppliedCoupon(null);
       }
     });
     return unsubscribe;
   }, []);
 
-  // Load products from Supabase on mount
+  // Load products & rewards from Supabase on mount (only fall back to FastAPI if Supabase had no data)
   useEffect(() => {
     const initializeData = async () => {
+      let hasSupabaseProducts = false;
+      let hasSupabaseRewards = false;
+
       if (isSupabaseConfigured) {
         try {
-          const sbProds = await fetchSupabaseProducts();
-          if (sbProds && sbProds.length > 0) setProducts(sbProds);
+          const [sbProds, sbRewards] = await Promise.allSettled([
+            fetchSupabaseProducts(),
+            fetchSupabaseRewards()
+          ]);
+          if (sbProds.status === 'fulfilled' && sbProds.value?.length > 0) {
+            setProducts(sbProds.value);
+            hasSupabaseProducts = true;
+          }
+          if (sbRewards.status === 'fulfilled' && sbRewards.value?.length > 0) {
+            setRewards(sbRewards.value);
+            hasSupabaseRewards = true;
+          }
         } catch (err) {
-          console.warn('Supabase product fetch fallback:', err);
+          console.warn('Supabase fetch fallback:', err);
         }
       }
-      // FastAPI proxy fallback
+      // FastAPI proxy fallback (only for items not loaded from Supabase)
       try {
         const [prodRes, catRes, ordersRes, rewRes] = await Promise.allSettled([
-          fetch('/api/products').then(r => r.ok ? r.json() : null),
+          !hasSupabaseProducts ? fetch('/api/products').then(r => r.ok ? r.json() : null) : Promise.resolve(null),
           fetch('/api/categories').then(r => r.ok ? r.json() : null),
           fetch('/api/orders').then(r => r.ok ? r.json() : null),
-          fetch('/api/rewards').then(r => r.ok ? r.json() : null),
+          !hasSupabaseRewards ? fetch('/api/rewards').then(r => r.ok ? r.json() : null) : Promise.resolve(null),
         ]);
         if (prodRes.status === 'fulfilled' && prodRes.value?.length > 0) setProducts(prodRes.value);
         if (catRes.status === 'fulfilled' && catRes.value) setCategories(catRes.value);
@@ -357,9 +380,18 @@ export default function App() {
     return cart.reduce((sum, item) => sum + item.quantity, 0);
   }, [cart]);
 
-  const cartTotal = useMemo(() => {
+  const cartSubtotal = useMemo(() => {
     return cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
   }, [cart]);
+
+  const couponDiscount = useMemo(() => {
+    if (!appliedCoupon) return 0;
+    return Math.min(cartSubtotal, Number(appliedCoupon.discount || 0));
+  }, [appliedCoupon, cartSubtotal]);
+
+  const cartTotal = useMemo(() => {
+    return Math.max(0, cartSubtotal - couponDiscount);
+  }, [cartSubtotal, couponDiscount]);
 
   // Filtered Products
   const filteredProducts = useMemo(() => {
@@ -376,8 +408,9 @@ export default function App() {
     });
   }, [products, selectedCategory, searchQuery]);
 
-  // Cart operations
+  // Cart operations (require login when adding to cart)
   const handleAddToCart = (item) => {
+    if (!requireAuth()) return;
     setCart((prev) => {
       const existingIdx = prev.findIndex(
         (i) => i.id === item.id && i.size === item.size && i.color === item.color
@@ -395,6 +428,7 @@ export default function App() {
   };
 
   const handleQuickAdd = (product) => {
+    if (!requireAuth()) return;
     handleAddToCart({
       id: product.id,
       name: product.name,
@@ -424,25 +458,86 @@ export default function App() {
 
   const handleClearCart = () => {
     setCart([]);
+    setAppliedCoupon(null);
+  };
+
+  // Coupon handling
+  const handleApplyCoupon = async (code) => {
+    if (!requireAuth()) return { valid: false, message: 'Please log in first.' };
+    const result = await validateCouponCode(code);
+    if (result.valid) {
+      setAppliedCoupon({
+        code: result.voucher.code,
+        title: result.title,
+        discount: result.discount
+      });
+    }
+    return result;
+  };
+
+  const handleRemoveCoupon = () => {
+    setAppliedCoupon(null);
   };
 
   // Top Up Operation
-  const handleTopUp = async (amount) => {
-    try {
-      const res = await fetch('/api/user/topup', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount })
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setUser((prev) => ({ ...prev, balance: data.balance }));
-        return;
-      }
-    } catch {
-      // Local fallback
+  const handleTopUp = async (amount, _method) => {
+    const nextBalance = Number(user.balance || 0) + Number(amount || 0);
+    setUser((prev) => ({ ...prev, balance: nextBalance }));
+    if (isSupabaseConfigured && user?.id) {
+      await updateSupabaseProfile(user.id, { balance: nextBalance });
     }
-    setUser((prev) => ({ ...prev, balance: prev.balance + amount }));
+  };
+
+  // Hidden / Promo Code Redemption on Rewards Screen
+  const handleRedeemPromoCode = async (rawCode) => {
+    if (!requireAuth()) return { ok: false, message: 'Please log in first.' };
+    const code = rawCode.trim().toUpperCase();
+    if (!code) return { ok: false, message: 'Please enter a code.' };
+
+    const storageKey = `ctu_redeemed_promos_${user.id}`;
+    const used = JSON.parse(localStorage.getItem(storageKey) || '[]');
+    if (used.includes(code)) {
+      return { ok: false, message: 'You have already redeemed this promo code.' };
+    }
+
+    const HIDDEN_PROMOS = {
+      CTUPOINTS100: { points: 100, balance: 0, label: '+100 CTU Points added!' },
+      CTUPOINTS250: { points: 250, balance: 0, label: '+250 CTU Points added!' },
+      CTUFREE50: { points: 0, balance: 50, label: '+₱50.00 Wallet Top-Up added!' },
+      CTUBONUS100: { points: 0, balance: 100, label: '+₱100.00 Wallet Top-Up added!' },
+      CTUGIFT200: { points: 0, balance: 200, label: '+₱200.00 Wallet Top-Up added!' },
+      CTUVIP500: { points: 100, balance: 500, label: '+₱500.00 Wallet Top-Up & +100 Points added!' },
+      CTUSTICKER: { points: 150, balance: 0, label: 'Freebie unlocked! +150 Points credited for your CTU Sticker Pack.' }
+    };
+
+    const promo = HIDDEN_PROMOS[code];
+    if (promo) {
+      const nextPoints = Number(user.points || 0) + promo.points;
+      const nextBalance = Number(user.balance || 0) + promo.balance;
+      setUser((prev) => ({ ...prev, points: nextPoints, balance: nextBalance }));
+      localStorage.setItem(storageKey, JSON.stringify([...used, code]));
+      if (isSupabaseConfigured && user?.id) {
+        await updateSupabaseProfile(user.id, { points: nextPoints, balance: nextBalance });
+      }
+      return { ok: true, message: promo.label };
+    }
+
+    // Check Supabase reward_vouchers table
+    const check = await validateCouponCode(code);
+    if (check.valid) {
+      const bonus = Number(check.discount || 50);
+      const nextBalance = Number(user.balance || 0) + bonus;
+      setUser((prev) => ({ ...prev, balance: nextBalance }));
+      if (isSupabaseConfigured && user?.id) {
+        await Promise.allSettled([
+          markVoucherRedeemed(code, null),
+          updateSupabaseProfile(user.id, { balance: nextBalance })
+        ]);
+      }
+      return { ok: true, message: `Voucher "${check.title}" redeemed! +₱${bonus.toFixed(2)} credited to your wallet.` };
+    }
+
+    return { ok: false, message: check.message || 'Invalid or already redeemed code.' };
   };
 
   // ── Auth helpers ──────────────────────────────────────────────────────────
@@ -493,8 +588,10 @@ export default function App() {
   };
 
   const finalizeOrder = async (paymentMethod) => {
-    const subtotal = cartTotal;
-    const earnedPoints = Math.floor(subtotal / 10);
+    const subtotal = cartSubtotal;
+    const discount = couponDiscount;
+    const total = cartTotal;
+    const earnedPoints = Math.floor(total / 10);
     const orderId = `CTU-ORD-${Math.floor(10000 + Math.random() * 90000)}`;
     const newOrder = {
       id: orderId,
@@ -510,16 +607,26 @@ export default function App() {
       paymentMethod: paymentMethod,
       subtotal: subtotal,
       tax: 0.00,
-      discount: 0.00,
-      total: subtotal,
+      discount: discount,
+      total: total,
       pointsEarned: earnedPoints,
       items: [...cart]
     };
 
-    // 1. Try Supabase order insertion
+    // 1. Try Supabase order insertion + voucher redemption + profile balance/points update
     if (isSupabaseConfigured) {
       try {
         await createSupabaseOrder(newOrder);
+        if (appliedCoupon?.code) {
+          await markVoucherRedeemed(appliedCoupon.code, orderId);
+        }
+        if (user?.id) {
+          const nextBalance = paymentMethod === 'Campus Student Wallet'
+            ? Math.max(0, user.balance - total)
+            : user.balance;
+          const nextPoints = user.points + earnedPoints;
+          await updateSupabaseProfile(user.id, { balance: nextBalance, points: nextPoints });
+        }
       } catch (e) {
         console.warn('Supabase order creation skipped:', e);
       }
@@ -563,7 +670,7 @@ export default function App() {
     if (paymentMethod === 'Campus Student Wallet') {
       setUser((prev) => ({
         ...prev,
-        balance: prev.balance - subtotal,
+        balance: Math.max(0, prev.balance - total),
         points: prev.points + earnedPoints
       }));
     } else {
@@ -576,32 +683,25 @@ export default function App() {
     setOrders((prev) => [newOrder, ...prev]);
     setLastCompletedOrder(newOrder);
     setCart([]);
+    setAppliedCoupon(null);
     setCurrentScreen('success');
   };
 
   // Rewards redemption (requires auth)
   const handleRedeemReward = async (reward) => {
     if (!requireAuth()) return null;
-    try {
-      const res = await fetch('/api/rewards/redeem', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rewardId: reward.id })
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setUser((prev) => ({ ...prev, points: data.remainingPoints }));
-        return data;
-      }
-    } catch {
-      // Fallback
-    }
 
     if (user.points >= reward.cost) {
-      setUser((prev) => ({ ...prev, points: prev.points - reward.cost }));
-      return {
-        voucherCode: `CTU-REW-${Math.random().toString(36).substring(2, 8).toUpperCase()}`
-      };
+      const voucherCode = `CTU-REW-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+      const nextPoints = user.points - reward.cost;
+      setUser((prev) => ({ ...prev, points: nextPoints }));
+      if (isSupabaseConfigured && user?.id) {
+        await Promise.allSettled([
+          updateSupabaseProfile(user.id, { points: nextPoints }),
+          createSupabaseVoucher({ code: voucherCode, rewardId: reward.id, userId: user.id })
+        ]);
+      }
+      return { voucherCode };
     }
     return null;
   };
@@ -637,8 +737,12 @@ export default function App() {
       <main className="flex-1 flex flex-col w-full">
         {currentScreen === 'welcome' && (
           <WelcomeScreen
-            onStartShopping={() => setCurrentScreen('catalog')}
+            onStartShopping={() => {
+              setSelectedCategory('All merchandise');
+              setCurrentScreen('catalog');
+            }}
             onNavigate={setCurrentScreen}
+            onSelectCategory={setSelectedCategory}
             user={user}
             onOpenTopUp={() => requireAuth() && setShowTopUp(true)}
             onOpenLogin={() => setShowLoginModal(true)}
@@ -668,6 +772,9 @@ export default function App() {
           <CartScreen
             cart={cart}
             user={user}
+            appliedCoupon={appliedCoupon}
+            onApplyCoupon={handleApplyCoupon}
+            onRemoveCoupon={handleRemoveCoupon}
             onUpdateQuantity={handleUpdateQuantity}
             onRemoveItem={handleRemoveItem}
             onClearCart={handleClearCart}
@@ -684,6 +791,7 @@ export default function App() {
           <CheckoutScreen
             cart={cart}
             user={user}
+            appliedCoupon={appliedCoupon}
             onConfirmOrder={handleInitiatePayment}
             onBackToCart={() => setCurrentScreen('cart')}
             onOpenTopUp={() => setShowTopUp(true)}
@@ -700,9 +808,11 @@ export default function App() {
 
         {currentScreen === 'orders' && (
           <OrderHistoryScreen
+            user={user}
             orders={orders}
             onSelectOrder={(ord) => setSelectedReceiptOrder(ord)}
             onBackToCatalog={() => setCurrentScreen('catalog')}
+            onOpenLogin={() => setShowLoginModal(true)}
           />
         )}
 
@@ -711,9 +821,22 @@ export default function App() {
             user={user}
             rewards={rewards}
             onRedeemReward={handleRedeemReward}
+            onRedeemPromoCode={handleRedeemPromoCode}
             onOpenTopUp={() => requireAuth() && setShowTopUp(true)}
             onBackToCatalog={() => setCurrentScreen('catalog')}
             onOpenLogin={() => setShowLoginModal(true)}
+          />
+        )}
+
+        {currentScreen === 'admin' && (
+          <AdminDashboard
+            user={user}
+            products={products}
+            setProducts={setProducts}
+            rewards={rewards}
+            setRewards={setRewards}
+            categories={categories}
+            onNavigate={setCurrentScreen}
           />
         )}
       </main>

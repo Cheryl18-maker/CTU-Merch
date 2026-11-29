@@ -1,5 +1,5 @@
 import React from 'react';
-import { ShoppingBag, ArrowLeft, History, Award, Wallet, Home, User, LogOut } from 'lucide-react';
+import { ShoppingBag, ArrowLeft, Wallet, Home, User, LogOut, ShieldCheck } from 'lucide-react';
 
 export default function Header({ 
   currentScreen, 
@@ -12,6 +12,7 @@ export default function Header({
   onLogout
 }) {
   const isGuest = user?.isGuest;
+  const isAdmin = !isGuest && user?.role === 'Admin';
 
   return (
     <header className="sticky top-0 z-30 bg-white border-b border-ctu-border shadow-xs select-none">
@@ -49,9 +50,11 @@ export default function Header({
             onClick={() => onNavigate('welcome')}
             className="flex items-center gap-3 cursor-pointer select-none group"
           >
-            <div className="w-11 h-11 rounded-2xl bg-ctu-orange flex items-center justify-center text-white font-black text-xl shadow-md border-2 border-orange-400 group-hover:scale-105 transition-transform">
-              CTU
-            </div>
+            <img
+              src="/assets/icons/ctu-logo.png"
+              alt="Cebu Technological University Logo"
+              className="w-11 h-11 rounded-2xl object-contain bg-white p-0.5 shadow-md border border-gray-200 group-hover:scale-105 transition-transform"
+            />
             <div className="leading-tight">
               <h1 className="font-black text-base sm:text-lg text-ctu-dark tracking-tight">
                 CTU Merch
@@ -63,7 +66,7 @@ export default function Header({
           </div>
         </div>
 
-        {/* Center: Nav Links */}
+        {/* Center: Nav Links (Guests can view all public screens) */}
         <nav className="hidden md:flex items-center gap-1 bg-gray-100/80 p-1.5 rounded-2xl border border-gray-200">
           <button
             onClick={() => onNavigate('welcome')}
@@ -89,33 +92,58 @@ export default function Header({
 
           <button
             onClick={() => onNavigate('rewards')}
-            className={`px-4 py-2 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 ${
+            className={`px-4 py-2 rounded-xl text-xs font-extrabold transition-all ${
               currentScreen === 'rewards'
                 ? 'bg-white text-ctu-dark shadow-sm'
                 : 'text-ctu-muted hover:text-ctu-dark'
             }`}
           >
-            <Award size={15} className="text-ctu-orange" />
-            <span>Rewards</span>
+            Campus Rewards
           </button>
 
-          {!isGuest && (
+          <button
+            onClick={() => onNavigate('orders')}
+            className={`px-4 py-2 rounded-xl text-xs font-extrabold transition-all ${
+              currentScreen === 'orders'
+                ? 'bg-white text-ctu-dark shadow-sm'
+                : 'text-ctu-muted hover:text-ctu-dark'
+            }`}
+          >
+            Order History
+          </button>
+
+          {isAdmin && (
             <button
-              onClick={() => onNavigate('orders')}
+              onClick={() => onNavigate('admin')}
               className={`px-4 py-2 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 ${
-                currentScreen === 'orders'
-                  ? 'bg-white text-ctu-dark shadow-sm'
-                  : 'text-ctu-muted hover:text-ctu-dark'
+                currentScreen === 'admin'
+                  ? 'bg-ctu-orange text-white shadow-sm'
+                  : 'text-ctu-orange hover:bg-orange-50'
               }`}
             >
-              <History size={15} className="text-blue-600" />
-              <span>Orders</span>
+              <ShieldCheck size={15} />
+              <span>Admin</span>
             </button>
           )}
         </nav>
 
         {/* Right: Account + Wallet + Cart */}
         <div className="flex items-center gap-2 sm:gap-3">
+
+          {/* Mobile Admin shortcut */}
+          {isAdmin && (
+            <button
+              onClick={() => onNavigate('admin')}
+              className={`md:hidden flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-black border transition-colors ${
+                currentScreen === 'admin'
+                  ? 'bg-ctu-orange text-white border-orange-400'
+                  : 'bg-ctu-orangeLight text-ctu-orange border-orange-200'
+              }`}
+              title="Admin Dashboard"
+            >
+              <ShieldCheck size={15} />
+            </button>
+          )}
 
           {/* Guest: show Log In button */}
           {isGuest ? (
@@ -130,7 +158,6 @@ export default function Header({
           ) : (
             /* Logged in: show name + wallet + logout */
             <div className="flex items-center gap-2">
-              {/* Wallet Balance */}
               <button
                 onClick={onOpenTopUp}
                 className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 bg-ctu-orangeLight text-ctu-orange rounded-xl text-xs font-bold hover:bg-orange-100 transition-colors border border-orange-200 shadow-xs"
@@ -140,7 +167,6 @@ export default function Header({
                 <span>₱{user?.balance?.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
               </button>
 
-              {/* User chip */}
               <button
                 onClick={onOpenLogin}
                 className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-gray-100 hover:bg-gray-200 transition-colors text-xs font-bold text-ctu-dark border border-gray-200"
@@ -151,7 +177,6 @@ export default function Header({
                 <span className="hidden sm:inline">{user?.name?.split(' ')[0]}</span>
               </button>
 
-              {/* Logout */}
               <button
                 onClick={onLogout}
                 className="p-2 rounded-xl bg-gray-100 hover:bg-red-50 hover:text-red-500 transition-colors text-gray-500 border border-gray-200"

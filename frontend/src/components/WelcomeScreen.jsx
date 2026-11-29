@@ -1,7 +1,11 @@
 import React from 'react';
 import { ShoppingBag, ArrowRight, Award, History, Sparkles, ShieldCheck, Clock, MapPin, Wallet, ChevronRight, Tag, Shirt, Coffee, PackageCheck } from 'lucide-react';
 
-export default function WelcomeScreen({ onStartShopping, onNavigate, user, onOpenTopUp, onOpenLogin }) {
+export default function WelcomeScreen({ onStartShopping, onNavigate, onSelectCategory, user, onOpenTopUp, onOpenLogin }) {
+  const goToCategory = (cat) => {
+    onSelectCategory?.(cat);
+    onNavigate('catalog');
+  };
   return (
     <div className="flex flex-col flex-1 bg-ctu-bg select-none animate-fadeIn pb-16">
       
@@ -104,7 +108,14 @@ export default function WelcomeScreen({ onStartShopping, onNavigate, user, onOpe
           <div className="bg-white rounded-3xl p-5 shadow-lg border border-ctu-border flex items-center justify-between">
             <div className="flex items-center gap-3">
               <div className="w-12 h-12 rounded-2xl bg-ctu-orangeLight text-ctu-orange font-black flex items-center justify-center text-sm border border-orange-200">
-                {user?.isGuest ? 'G' : 'DM'}
+                {user?.isGuest
+                  ? 'G'
+                  : (user?.name || 'U')
+                      .split(' ')
+                      .filter(Boolean)
+                      .slice(0, 2)
+                      .map((w) => w[0].toUpperCase())
+                      .join('')}
               </div>
               <div>
                 <div className="flex items-center gap-1.5">
@@ -115,7 +126,6 @@ export default function WelcomeScreen({ onStartShopping, onNavigate, user, onOpe
                     {user?.role || 'Guest'}
                   </span>
                 </div>
-                <p className="text-[11px] text-ctu-muted font-mono">{user?.id}</p>
               </div>
             </div>
 
@@ -201,24 +211,30 @@ export default function WelcomeScreen({ onStartShopping, onNavigate, user, onOpe
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
           {/* Category 1: Apparel */}
           <div 
-            onClick={() => onNavigate('catalog')}
-            className="bg-white rounded-3xl p-6 border border-ctu-border shadow-sm hover:shadow-xl hover:border-ctu-orange transition-all cursor-pointer group flex flex-col justify-between"
+            onClick={() => goToCategory('Apparel')}
+            className="bg-white rounded-3xl overflow-hidden border border-ctu-border shadow-sm hover:shadow-xl hover:border-ctu-orange transition-all cursor-pointer group flex flex-col justify-between"
           >
             <div>
-              <div className="w-12 h-12 rounded-2xl bg-orange-50 text-ctu-orange flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
-                <Shirt size={26} />
+              <div className="h-44 w-full overflow-hidden bg-orange-50 border-b border-gray-100">
+                <img
+                  src="/assets/screens/campus_apparel.png"
+                  alt="Campus Apparel"
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                />
               </div>
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-ctu-orange">
-                Campus Apparel
-              </span>
-              <h3 className="font-extrabold text-lg text-ctu-dark mt-1">
-                Varsity Hoodies & Tees
-              </h3>
-              <p className="text-xs text-ctu-muted mt-1 leading-relaxed">
-                Classic heavyweight cotton tees, collegiate hoodies, and comfortable uniforms.
-              </p>
+              <div className="p-6 pb-2">
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-ctu-orange">
+                  Campus Apparel
+                </span>
+                <h3 className="font-extrabold text-lg text-ctu-dark mt-1">
+                  Varsity Hoodies & Tees
+                </h3>
+                <p className="text-xs text-ctu-muted mt-1 leading-relaxed">
+                  Classic heavyweight cotton tees, collegiate hoodies, and comfortable uniforms.
+                </p>
+              </div>
             </div>
-            <div className="mt-5 pt-4 border-t border-gray-100 flex items-center justify-between text-xs font-bold text-ctu-dark group-hover:text-ctu-orange">
+            <div className="px-6 py-4 mt-2 border-t border-gray-100 flex items-center justify-between text-xs font-bold text-ctu-dark group-hover:text-ctu-orange">
               <span>Shop Apparel</span>
               <ArrowRight size={16} />
             </div>
@@ -226,24 +242,30 @@ export default function WelcomeScreen({ onStartShopping, onNavigate, user, onOpe
 
           {/* Category 2: Accessories */}
           <div 
-            onClick={() => onNavigate('catalog')}
-            className="bg-white rounded-3xl p-6 border border-ctu-border shadow-sm hover:shadow-xl hover:border-ctu-orange transition-all cursor-pointer group flex flex-col justify-between"
+            onClick={() => goToCategory('Accessories')}
+            className="bg-white rounded-3xl overflow-hidden border border-ctu-border shadow-sm hover:shadow-xl hover:border-ctu-orange transition-all cursor-pointer group flex flex-col justify-between"
           >
             <div>
-              <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
-                <Tag size={26} />
+              <div className="h-44 w-full overflow-hidden bg-emerald-50 border-b border-gray-100">
+                <img
+                  src="/assets/screens/daily_companions.png"
+                  alt="Daily Companions"
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                />
               </div>
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-600">
-                Daily Companions
-              </span>
-              <h3 className="font-extrabold text-lg text-ctu-dark mt-1">
-                Caps, Totes & Lanyards
-              </h3>
-              <p className="text-xs text-ctu-muted mt-1 leading-relaxed">
-                Everyday essentials for campus life: heavy canvas totes, dad caps, and ID lanyards.
-              </p>
+              <div className="p-6 pb-2">
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-600">
+                  Daily Companions
+                </span>
+                <h3 className="font-extrabold text-lg text-ctu-dark mt-1">
+                  Caps, Totes & Lanyards
+                </h3>
+                <p className="text-xs text-ctu-muted mt-1 leading-relaxed">
+                  Everyday essentials for campus life: heavy canvas totes, dad caps, and ID lanyards.
+                </p>
+              </div>
             </div>
-            <div className="mt-5 pt-4 border-t border-gray-100 flex items-center justify-between text-xs font-bold text-ctu-dark group-hover:text-ctu-orange">
+            <div className="px-6 py-4 mt-2 border-t border-gray-100 flex items-center justify-between text-xs font-bold text-ctu-dark group-hover:text-ctu-orange">
               <span>Shop Accessories</span>
               <ArrowRight size={16} />
             </div>
@@ -251,24 +273,30 @@ export default function WelcomeScreen({ onStartShopping, onNavigate, user, onOpe
 
           {/* Category 3: Drinkware */}
           <div 
-            onClick={() => onNavigate('catalog')}
-            className="bg-white rounded-3xl p-6 border border-ctu-border shadow-sm hover:shadow-xl hover:border-ctu-orange transition-all cursor-pointer group flex flex-col justify-between"
+            onClick={() => goToCategory('Drinkware')}
+            className="bg-white rounded-3xl overflow-hidden border border-ctu-border shadow-sm hover:shadow-xl hover:border-ctu-orange transition-all cursor-pointer group flex flex-col justify-between"
           >
             <div>
-              <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
-                <Coffee size={26} />
+              <div className="h-44 w-full overflow-hidden bg-blue-50 border-b border-gray-100">
+                <img
+                  src="/assets/screens/campus_drinkware.png"
+                  alt="Campus Drinkware"
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                />
               </div>
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-blue-600">
-                Campus Drinkware
-              </span>
-              <h3 className="font-extrabold text-lg text-ctu-dark mt-1">
-                Tumblers & Ceramic Mugs
-              </h3>
-              <p className="text-xs text-ctu-muted mt-1 leading-relaxed">
-                Vacuum-insulated 750ml flasks and glazed coffee mugs keeping campus drinks fresh.
-              </p>
+              <div className="p-6 pb-2">
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-blue-600">
+                  Campus Drinkware
+                </span>
+                <h3 className="font-extrabold text-lg text-ctu-dark mt-1">
+                  Tumblers & Ceramic Mugs
+                </h3>
+                <p className="text-xs text-ctu-muted mt-1 leading-relaxed">
+                  Vacuum-insulated 750ml flasks and glazed coffee mugs keeping campus drinks fresh.
+                </p>
+              </div>
             </div>
-            <div className="mt-5 pt-4 border-t border-gray-100 flex items-center justify-between text-xs font-bold text-ctu-dark group-hover:text-ctu-orange">
+            <div className="px-6 py-4 mt-2 border-t border-gray-100 flex items-center justify-between text-xs font-bold text-ctu-dark group-hover:text-ctu-orange">
               <span>Shop Drinkware</span>
               <ArrowRight size={16} />
             </div>

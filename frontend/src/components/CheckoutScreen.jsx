@@ -4,12 +4,15 @@ import { Wallet, Banknote, QrCode, MapPin, Clock, ShieldCheck, ArrowRight, Check
 export default function CheckoutScreen({
   cart,
   user,
+  appliedCoupon,
   onConfirmOrder,
   onBackToCart,
   onOpenTopUp
 }) {
   const [paymentMethod, setPaymentMethod] = useState('Campus Student Wallet');
   const subtotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  const discount = appliedCoupon ? Math.min(subtotal, Number(appliedCoupon.discount || 0)) : 0;
+  const finalTotal = Math.max(0, subtotal - discount);
 
   const paymentOptions = [
     {
@@ -171,12 +174,12 @@ export default function CheckoutScreen({
                   <span className="font-bold text-ctu-dark">₱{subtotal.toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between text-emerald-600 font-semibold">
-                  <span>Campus Student Discount:</span>
-                  <span>₱0.00</span>
+                  <span>{appliedCoupon ? `Coupon (${appliedCoupon.code}):` : 'Campus Student Discount:'}</span>
+                  <span>-₱{discount.toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between font-black text-base text-ctu-dark pt-2 border-t border-gray-100">
                   <span>Total Amount:</span>
-                  <span className="text-xl text-ctu-orange">₱{subtotal.toFixed(2)}</span>
+                  <span className="text-xl text-ctu-orange">₱{finalTotal.toFixed(2)}</span>
                 </div>
               </div>
             </div>
@@ -199,7 +202,7 @@ export default function CheckoutScreen({
             onClick={() => onConfirmOrder(paymentMethod)}
             className="flex-1 sm:flex-none px-10 py-4 bg-ctu-orange hover:bg-orange-600 active:scale-95 text-white rounded-2xl text-sm sm:text-base font-black flex items-center justify-center gap-2.5 shadow-xl transition-all border-2 border-orange-400"
           >
-            <span>Confirm & Pay ₱{subtotal.toFixed(2)}</span>
+            <span>Confirm & Pay ₱{finalTotal.toFixed(2)}</span>
             <ArrowRight size={20} />
           </button>
         </div>

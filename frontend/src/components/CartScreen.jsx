@@ -1,9 +1,12 @@
-import React from 'react';
-import { Trash2, Minus, Plus, ArrowRight, ShoppingBag, LogIn } from 'lucide-react';
+import React, { useState } from 'react';
+import { Trash2, Minus, Plus, ArrowRight, ShoppingBag, LogIn, Ticket, CheckCircle2, X } from 'lucide-react';
 
 export default function CartScreen({
   cart,
   user,
+  appliedCoupon,
+  onApplyCoupon,
+  onRemoveCoupon,
   onUpdateQuantity,
   onRemoveItem,
   onClearCart,
@@ -11,8 +14,35 @@ export default function CartScreen({
   onContinueShopping,
   onOpenLogin
 }) {
+  const [couponCode, setCouponCode] = useState('');
+  const [couponError, setCouponError] = useState('');
+  const [applying, setApplying] = useState(false);
+
   const subtotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  const discount = appliedCoupon ? Math.min(subtotal, Number(appliedCoupon.discount || 0)) : 0;
+  const total = Math.max(0, subtotal - discount);
   const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
+
+  const handleCouponSubmit = async (e) => {
+    e.preventDefault();
+    setCouponError('');
+    if (user?.isGuest) {
+      onOpenLogin?.();
+      return;
+    }
+    if (!couponCode.trim()) {
+      setCouponError('Enter a coupon code first.');
+      return;
+    }
+    setApplying(true);
+    const res = await onApplyCoupon(couponCode);
+    setApplying(false);
+    if (!res?.valid) {
+      setCouponError(res?.message || 'Invalid or already redeemed coupon.');
+    } else {
+      setCouponCode('');
+    }
+  };
 
   if (cart.length === 0) {
     return (
@@ -35,7 +65,7 @@ export default function CartScreen({
   }
 
   return (
-    <div className="flex flex-col flex-1 bg-ctu-bg pb-36 select-none animate-fadeIn">
+    <div className="flex flex-col flex-1 bg-ctu-bg pb-40 select-none animate-fadeIn">
       {/* Top Banner */}
       <div className="bg-white border-b border-ctu-border">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex items-center justify-between">
@@ -54,8 +84,8 @@ export default function CartScreen({
         </div>
       </div>
 
-      {/* Cart Items List */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 w-full">
+      {/* Cart Items List + Coupon Box */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 w-full space-y-6">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {cart.map((item, index) => (
             <div
@@ -116,18 +146,77 @@ export default function CartScreen({
             </div>
           ))}
         </div>
+
+        {/* Coupon Redemption Card */}
+        <div className="bg-white rounded-3xl p-5 border border-ctu-border shadow-xs space-y-3">
+          <div className="flex items-center gap-2">
+            <Ticket size={18} className="text-ctu-orange" />
+            <h3 className="font-extrabold text-sm text-ctu-dark">Redeem Campus Coupon / Voucher</h3>
+          </div>
+
+          {appliedCoupon ? (
+            <div className="flex items-center justify-between bg-emerald-50 border border-emerald-200 rounded-2xl px-4 py-3">
+              <div className="flex items-center gap-2.5">
+                <CheckCircle2 size={18} className="text-emerald-600 shrink-0" />
+                <div>
+                  <p className="text-xs font-black text-emerald-800">
+                    {appliedCoupon.code} · {appliedCoupon.title}
+                  </p>
+                  <p className="text-[11px] text-emerald-700 font-semibold">
+                    -₱{discount.toFixed(2)} discount applied
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={onRemoveCoupon}
+                className="p-1.5 rounded-xl text-emerald-700 hover:bg-emerald-100 transition-colors"
+                title="Remove coupon"
+              >
+                <X size={16} />
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={handleCouponSubmit} className="flex flex-col sm:flex-row gap-2.5">
+              <input
+                type="text"
+                value={couponCode}
+                onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
+                placeholder="Enter voucher code (e.g. CTU-REW-XXXXXX)"
+                className="flex-1 px-4 py-3 bg-gray-50 border border-gray-200 rounded-2xl text-xs sm:text-sm font-mono font-bold uppercase focus:outline-none focus:ring-2 focus:ring-ctu-orange/50 focus:bg-white text-ctu-dark"
+              />
+              <button
+                type="submit"
+                disabled={applying}
+                className="px-6 py-3 bg-ctu-dark hover:bg-black text-white rounded-2xl text-xs font-black tracking-wide transition-all active:scale-95 disabled:opacity-60"
+              >
+                {user?.isGuest ? 'Log In to Redeem Coupon' : (applying ? 'Checking…' : 'Redeem Coupon')}
+              </button>
+            </form>
+          )}
+
+          {couponError && (
+            <p className="text-xs font-bold text-red-600">{couponError}</p>
+          )}
+        </div>
       </div>
 
-      {/* Fixed Checkout Bar (Dynamically Responsive Across Screen Width) */}
+      {/* Fixed Checkout Bar */}
       <div className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t-2 border-ctu-border shadow-2xl p-4">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-4">
           
           <div className="flex items-center justify-between w-full sm:w-auto gap-4">
-            <span className="text-ctu-muted font-bold uppercase tracking-wider text-xs">
-              Total ({totalItems} {totalItems === 1 ? 'item' : 'items'}):
-            </span>
+            <div>
+              <span className="text-ctu-muted font-bold uppercase tracking-wider text-xs block">
+                Total ({totalItems} {totalItems === 1 ? 'item' : 'items'}):
+              </span>
+              {discount > 0 && (
+                <span className="text-[11px] font-bold text-emerald-600">
+                  Includes -₱{discount.toFixed(2)} coupon discount
+                </span>
+              )}
+            </div>
             <span className="font-black text-2xl text-ctu-dark">
-              ₱{subtotal.toFixed(2)}
+              ₱{total.toFixed(2)}
             </span>
           </div>
 
@@ -140,7 +229,6 @@ export default function CartScreen({
             </button>
 
             {user?.isGuest ? (
-              /* Guest: prompt to log in before checkout */
               <button
                 onClick={onOpenLogin}
                 className="flex-1 sm:flex-none px-8 py-4 bg-ctu-orange hover:bg-orange-600 active:scale-95 text-white rounded-2xl text-sm font-black flex items-center justify-center gap-2 shadow-xl transition-all border-2 border-orange-400"

@@ -5,17 +5,45 @@ export default function RewardsScreen({
   user,
   rewards,
   onRedeemReward,
+  onRedeemPromoCode,
   onOpenTopUp,
-  onBackToCatalog
+  onBackToCatalog,
+  onOpenLogin
 }) {
   const [selectedReward, setSelectedReward] = useState(null);
   const [redeemedCode, setRedeemedCode] = useState(null);
+  const [promoCode, setPromoCode] = useState('');
+  const [promoStatus, setPromoStatus] = useState(null);
+  const [redeemingPromo, setRedeemingPromo] = useState(false);
+  const isGuest = user?.isGuest;
 
-  const handleConfirmRedeem = () => {
+  const handleConfirmRedeem = async () => {
     if (!selectedReward) return;
-    const res = onRedeemReward(selectedReward);
+    const res = await onRedeemReward(selectedReward);
     if (res && res.voucherCode) {
       setRedeemedCode(res.voucherCode);
+    }
+  };
+
+  const handlePromoSubmit = async (e) => {
+    e.preventDefault();
+    setPromoStatus(null);
+    if (isGuest) {
+      onOpenLogin?.();
+      return;
+    }
+    if (!promoCode.trim()) {
+      setPromoStatus({ ok: false, message: 'Please enter a code.' });
+      return;
+    }
+    setRedeemingPromo(true);
+    const res = await onRedeemPromoCode?.(promoCode);
+    setRedeemingPromo(false);
+    if (res?.ok) {
+      setPromoStatus({ ok: true, message: res.message });
+      setPromoCode('');
+    } else {
+      setPromoStatus({ ok: false, message: res?.message || 'Invalid or already redeemed code.' });
     }
   };
 
@@ -39,12 +67,25 @@ export default function RewardsScreen({
           {/* User info */}
           <div className="flex justify-between items-center text-xs">
             <div>
-              <p className="text-gray-400 text-[11px]">Campus ID: {user?.id}</p>
-              <h3 className="font-extrabold text-white text-sm">{user?.name}</h3>
+              <p className="text-gray-400 text-[11px]">
+                {isGuest ? 'Guest Browsing Mode' : `Campus ID: ${user?.id}`}
+              </p>
+              <h3 className="font-extrabold text-white text-sm">
+                {isGuest ? 'Sign in to earn & redeem points' : user?.name}
+              </h3>
             </div>
-            <span className="px-2 py-0.5 rounded-full bg-ctu-orange/30 text-orange-300 text-[10px] font-bold border border-orange-400/30">
-              {user?.role}
-            </span>
+            {isGuest ? (
+              <button
+                onClick={onOpenLogin}
+                className="px-3 py-1.5 rounded-xl bg-ctu-orange hover:bg-orange-600 text-white text-xs font-black transition-all"
+              >
+                Sign In
+              </button>
+            ) : (
+              <span className="px-2 py-0.5 rounded-full bg-ctu-orange/30 text-orange-300 text-[10px] font-bold border border-orange-400/30">
+                {user?.role}
+              </span>
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-3 pt-2 border-t border-white/10">
@@ -81,6 +122,46 @@ export default function RewardsScreen({
           </div>
         </div>
 
+        {/* Hidden Promo / Voucher Code Redemption */}
+        <div className="bg-white rounded-3xl p-5 border border-ctu-border shadow-xs space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-xl bg-orange-50 text-ctu-orange flex items-center justify-center">
+                <Ticket size={17} />
+              </div>
+              <div>
+                <h3 className="font-extrabold text-sm text-ctu-dark">Redeem Hidden / Promo Code</h3>
+                <p className="text-[11px] text-ctu-muted">
+                  Enter a special campus code for bonus points, wallet top-up, or freebies.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <form onSubmit={handlePromoSubmit} className="flex flex-col sm:flex-row gap-2.5">
+            <input
+              type="text"
+              value={promoCode}
+              onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
+              placeholder="Enter promo code (e.g. CTUPOINTS100)"
+              className="flex-1 px-4 py-3 bg-gray-50 border border-gray-200 rounded-2xl text-xs sm:text-sm font-mono font-bold uppercase focus:outline-none focus:ring-2 focus:ring-ctu-orange/50 focus:bg-white text-ctu-dark"
+            />
+            <button
+              type="submit"
+              disabled={redeemingPromo}
+              className="px-6 py-3 bg-ctu-orange hover:bg-orange-600 active:scale-95 text-white rounded-2xl text-xs font-black tracking-wide transition-all border-2 border-orange-400 disabled:opacity-60"
+            >
+              {isGuest ? 'Sign In to Redeem' : (redeemingPromo ? 'Checking…' : 'Redeem Code')}
+            </button>
+          </form>
+
+          {promoStatus && (
+            <p className={`text-xs font-bold ${promoStatus.ok ? 'text-emerald-600' : 'text-red-600'}`}>
+              {promoStatus.message}
+            </p>
+          )}
+        </div>
+
         {/* Redeemable Rewards List */}
         <div className="space-y-2">
           <h3 className="font-bold text-xs uppercase tracking-wider text-ctu-muted px-1">
@@ -115,17 +196,21 @@ export default function RewardsScreen({
 
                   <button
                     onClick={() => {
+                      if (isGuest) {
+                        onOpenLogin?.();
+                        return;
+                      }
                       setSelectedReward(reward);
                       setRedeemedCode(null);
                     }}
-                    disabled={!canAfford}
+                    disabled={!isGuest && !canAfford}
                     className={`px-3 py-2 rounded-xl text-xs font-bold transition-all shrink-0 active:scale-95 ${
-                      canAfford
+                      isGuest || canAfford
                         ? 'bg-ctu-orange hover:bg-orange-600 text-white shadow-xs'
                         : 'bg-gray-100 text-gray-400 cursor-not-allowed'
                     }`}
                   >
-                    {canAfford ? 'Redeem' : 'Need Points'}
+                    {isGuest ? 'Redeem' : (canAfford ? 'Redeem' : 'Need Points')}
                   </button>
                 </div>
               );
