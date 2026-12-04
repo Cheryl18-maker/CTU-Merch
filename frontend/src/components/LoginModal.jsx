@@ -3,8 +3,6 @@ import { Mail, Lock, Eye, EyeOff, X, ShieldCheck, UserCheck, UserPlus, Loader2, 
 import { signIn, signUp } from '../supabase';
 
 export default function LoginModal({ isOpen, onClose, onLogin, onContinueAsGuest }) {
-  if (!isOpen) return null;
-
   const [mode, setMode] = useState('login'); // 'login' | 'signup'
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -14,6 +12,8 @@ export default function LoginModal({ isOpen, onClose, onLogin, onContinueAsGuest
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+
+  if (!isOpen) return null;
 
   const reset = () => {
     setEmail(''); setPassword(''); setFullName(''); setStudentId('');

@@ -141,7 +141,7 @@ export async function updateSupabaseProduct(id, updates) {
     sizes: updates.sizes,
     colors: updates.colors
   };
-  const { data, error } = await supabase.from('products').update(payload).eq('id', id).select().single();
+  const { data, error } = await supabase.from('products').update(payload).eq('id', id).select().maybeSingle();
   return { data: data ? normalizeProduct(data) : null, error };
 }
 
@@ -149,6 +149,32 @@ export async function deleteSupabaseProduct(id) {
   if (!supabase) return { error: { message: 'Supabase not configured' } };
   const { error } = await supabase.from('products').delete().eq('id', id);
   return { error };
+}
+
+export async function decrementProductStock(cartItems) {
+  if (!supabase || !Array.isArray(cartItems)) return;
+  for (const item of cartItems) {
+    try {
+      const { data: prod } = await supabase
+        .from('products')
+        .select('stock_count')
+        .eq('id', item.id)
+        .maybeSingle();
+      if (prod && typeof prod.stock_count === 'number') {
+        const nextStock = Math.max(0, prod.stock_count - (item.quantity || 1));
+        await supabase
+          .from('products')
+          .update({
+            stock_count: nextStock,
+            in_stock: nextStock > 0,
+            stock_info: nextStock > 0 ? `${nextStock} available` : 'Out of stock'
+          })
+          .eq('id', item.id);
+      }
+    } catch (err) {
+      console.warn('Stock decrement note:', err);
+    }
+  }
 }
 
 /**
@@ -273,7 +299,15 @@ export async function updateSupabaseOrderStatus(orderId, status) {
     .update({ status })
     .eq('id', orderId)
     .select()
-    .single();
+    .maybeSingle();
+  if (!error && !data) {
+    return {
+      data: null,
+      error: {
+        message: 'Order update blocked by Supabase RLS. Run: CREATE POLICY "Kiosk Update Orders" ON public.orders FOR UPDATE USING (true);'
+      }
+    };
+  }
   return { data, error };
 }
 
@@ -318,7 +352,7 @@ export async function updateSupabaseReward(id, updates) {
     discount_amount: Number(updates.discount_amount ?? 0),
     is_active: updates.is_active ?? true
   };
-  const { data, error } = await supabase.from('rewards').update(payload).eq('id', id).select().single();
+  const { data, error } = await supabase.from('rewards').update(payload).eq('id', id).select().maybeSingle();
   return { data, error };
 }
 
@@ -379,7 +413,8 @@ export async function validateCouponCode(code) {
   return {
     valid: true,
     voucher: data,
-    discount: discount > 0 ? discount : 50,
+    discount,
+    voucherType: data.rewards?.voucher_type || 'DISCOUNT',
     title: data.rewards?.title || 'Campus Voucher'
   };
 }

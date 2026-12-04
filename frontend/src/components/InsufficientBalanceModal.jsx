@@ -11,7 +11,10 @@ export default function InsufficientBalanceModal({
   const shortfall = requiredAmount - currentBalance;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs select-none animate-fadeIn">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs select-none animate-fadeIn"
+    >
       <div 
         className="bg-white w-full max-w-sm rounded-[32px] overflow-hidden shadow-2xl p-6 text-center space-y-4 animate-scaleUp"
         onClick={(e) => e.stopPropagation()}

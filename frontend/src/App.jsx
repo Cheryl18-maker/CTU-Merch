@@ -24,6 +24,8 @@ import {
   updateSupabaseProfile,
   createSupabaseOrder, 
   createSupabaseVoucher,
+  decrementProductStock,
+  updateSupabaseOrderStatus,
   validateCouponCode,
   markVoucherRedeemed,
   isSupabaseConfigured,
@@ -322,6 +324,30 @@ export default function App() {
             isGuest: false
           });
         }
+        // Restore saved cart for this logged-in user and merge any current guest cart items
+        try {
+          const savedRaw = localStorage.getItem(`ctu_cart_${resolvedId}`);
+          const savedCart = savedRaw ? JSON.parse(savedRaw) : [];
+          setCart((currentGuestCart) => {
+            if (!Array.isArray(savedCart) || savedCart.length === 0) return currentGuestCart;
+            if (!Array.isArray(currentGuestCart) || currentGuestCart.length === 0) return savedCart;
+            const merged = [...savedCart];
+            for (const gItem of currentGuestCart) {
+              const idx = merged.findIndex(
+                (i) => i.id === gItem.id && i.size === gItem.size && i.color === gItem.color
+              );
+              if (idx !== -1) {
+                merged[idx] = { ...merged[idx], quantity: merged[idx].quantity + gItem.quantity };
+              } else {
+                merged.push(gItem);
+              }
+            }
+            return merged;
+          });
+        } catch {
+          // Ignore storage parse errors
+        }
+
         const sbOrders = await fetchSupabaseOrders(resolvedId);
         if (sbOrders) setOrders(sbOrders);
       } else if (event === 'SIGNED_OUT') {
@@ -331,6 +357,17 @@ export default function App() {
     });
     return unsubscribe;
   }, []);
+
+  // Persist cart automatically for logged-in users/students
+  useEffect(() => {
+    if (!user?.isGuest && user?.id) {
+      try {
+        localStorage.setItem(`ctu_cart_${user.id}`, JSON.stringify(cart));
+      } catch {
+        // Ignore storage errors
+      }
+    }
+  }, [cart, user?.isGuest, user?.id]);
 
   // Load products & rewards from Supabase on mount (only fall back to FastAPI if Supabase had no data)
   useEffect(() => {
@@ -408,9 +445,8 @@ export default function App() {
     });
   }, [products, selectedCategory, searchQuery]);
 
-  // Cart operations (require login when adding to cart)
+  // Cart operations (guests and signed-in users can add to cart)
   const handleAddToCart = (item) => {
-    if (!requireAuth()) return;
     setCart((prev) => {
       const existingIdx = prev.findIndex(
         (i) => i.id === item.id && i.size === item.size && i.color === item.color
@@ -428,7 +464,6 @@ export default function App() {
   };
 
   const handleQuickAdd = (product) => {
-    if (!requireAuth()) return;
     handleAddToCart({
       id: product.id,
       name: product.name,
@@ -563,6 +598,8 @@ export default function App() {
     await signOut();
     setUser(GUEST_USER);
     setCart([]);
+    setAppliedCoupon(null);
+    setOrders(INITIAL_ORDERS);
     setCurrentScreen('welcome');
   };
 
@@ -587,21 +624,32 @@ export default function App() {
     }
   };
 
+  const handleMarkOrderCompleted = async (orderId) => {
+    setOrders((prev) =>
+      prev.map((o) => (o.id === orderId ? { ...o, status: 'Completed' } : o))
+    );
+    if (isSupabaseConfigured) {
+      await updateSupabaseOrderStatus(orderId, 'Completed');
+    }
+  };
+
   const finalizeOrder = async (paymentMethod) => {
     const subtotal = cartSubtotal;
     const discount = couponDiscount;
     const total = cartTotal;
-    const earnedPoints = Math.floor(total / 10);
+    const isGuestOrder = Boolean(user?.isGuest);
+    const earnedPoints = isGuestOrder ? 0 : Math.floor(total / 10);
+    const initialStatus = paymentMethod === 'Cash at Counter' ? 'Pending' : 'Preparing';
     const orderId = `CTU-ORD-${Math.floor(10000 + Math.random() * 90000)}`;
     const newOrder = {
       id: orderId,
-      user_id: user?.id,
+      user_id: isGuestOrder ? null : user?.id,
       date: new Date().toLocaleDateString('en-US', {
         month: 'short',
         day: 'numeric',
         year: 'numeric'
       }) + ' · ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      status: "Ready for Pickup",
+      status: initialStatus,
       pickupLocation: "Campus Store Counter A",
       kioskTerminal: "Kiosk Terminal #01 (Main Gate)",
       paymentMethod: paymentMethod,
@@ -613,14 +661,15 @@ export default function App() {
       items: [...cart]
     };
 
-    // 1. Try Supabase order insertion + voucher redemption + profile balance/points update
+    // 1. Try Supabase order insertion + voucher redemption + stock & profile updates
     if (isSupabaseConfigured) {
       try {
         await createSupabaseOrder(newOrder);
         if (appliedCoupon?.code) {
           await markVoucherRedeemed(appliedCoupon.code, orderId);
         }
-        if (user?.id) {
+        await decrementProductStock(cart);
+        if (!isGuestOrder && user?.id) {
           const nextBalance = paymentMethod === 'Campus Student Wallet'
             ? Math.max(0, user.balance - total)
             : user.balance;
@@ -630,57 +679,93 @@ export default function App() {
       } catch (e) {
         console.warn('Supabase order creation skipped:', e);
       }
-    }
-
-    // 2. Try FastAPI Backend
-    try {
-      const res = await fetch('/api/orders', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          items: cart,
-          paymentMethod: paymentMethod
-        })
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.order) {
-          setOrders((prev) => [data.order, ...prev]);
-          setLastCompletedOrder(data.order);
-        } else {
-          setOrders((prev) => [newOrder, ...prev]);
-          setLastCompletedOrder(newOrder);
-        }
-        if (data.remainingBalance !== undefined) {
-          setUser((prev) => ({
-            ...prev,
-            balance: data.remainingBalance,
-            points: data.updatedPoints ?? prev.points + earnedPoints
-          }));
-        }
-        setCart([]);
-        setCurrentScreen('success');
-        return;
-      }
-    } catch {
-      // Offline fallback
-    }
-
-    // Local fallback update
-    if (paymentMethod === 'Campus Student Wallet') {
-      setUser((prev) => ({
-        ...prev,
-        balance: Math.max(0, prev.balance - total),
-        points: prev.points + earnedPoints
-      }));
     } else {
-      setUser((prev) => ({
-        ...prev,
-        points: prev.points + earnedPoints
-      }));
+      // 2. Try FastAPI Backend only when Supabase is not configured
+      try {
+        const res = await fetch('/api/orders', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            items: cart,
+            paymentMethod: paymentMethod,
+            discount: discount
+          })
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.order) {
+            setOrders((prev) => [data.order, ...prev]);
+            setLastCompletedOrder(data.order);
+          } else {
+            setOrders((prev) => [newOrder, ...prev]);
+            setLastCompletedOrder(newOrder);
+          }
+          if (!isGuestOrder && data.remainingBalance !== undefined) {
+            setUser((prev) => ({
+              ...prev,
+              balance: data.remainingBalance,
+              points: data.updatedPoints ?? prev.points + earnedPoints
+            }));
+          }
+          setCart([]);
+          setAppliedCoupon(null);
+          setCurrentScreen('success');
+          return;
+        }
+      } catch {
+        // Offline fallback
+      }
     }
 
-    setOrders((prev) => [newOrder, ...prev]);
+    // Update local product stock counts
+    setProducts((prev) =>
+      prev.map((p) => {
+        const orderedQty = cart
+          .filter((item) => item.id === p.id)
+          .reduce((sum, item) => sum + item.quantity, 0);
+        if (orderedQty === 0) return p;
+        const nextStock = Math.max(0, (p.stockCount ?? 0) - orderedQty);
+        return {
+          ...p,
+          stockCount: nextStock,
+          inStock: nextStock > 0,
+          stockInfo: nextStock > 0 ? `${nextStock} available` : 'Out of stock'
+        };
+      })
+    );
+
+    // Local state update (only for signed-in users; guests have zero order history)
+    if (!isGuestOrder) {
+      if (paymentMethod === 'Campus Student Wallet') {
+        setUser((prev) => ({
+          ...prev,
+          balance: Math.max(0, prev.balance - total),
+          points: prev.points + earnedPoints
+        }));
+      } else {
+        setUser((prev) => ({
+          ...prev,
+          points: prev.points + earnedPoints
+        }));
+      }
+      setOrders((prev) => [newOrder, ...prev]);
+    }
+
+    // Automatically advance GCash / Student Wallet orders from 'Preparing' -> 'Ready for Pickup'
+    if (initialStatus === 'Preparing') {
+      setTimeout(async () => {
+        setOrders((prev) =>
+          prev.map((o) => (o.id === orderId && o.status === 'Preparing' ? { ...o, status: 'Ready for Pickup' } : o))
+        );
+        setLastCompletedOrder((prev) =>
+          prev?.id === orderId && prev?.status === 'Preparing' ? { ...prev, status: 'Ready for Pickup' } : prev
+        );
+        if (isSupabaseConfigured) {
+          await updateSupabaseOrderStatus(orderId, 'Ready for Pickup');
+        }
+      }, 5000);
+    }
+
     setLastCompletedOrder(newOrder);
     setCart([]);
     setAppliedCoupon(null);
@@ -778,10 +863,7 @@ export default function App() {
             onUpdateQuantity={handleUpdateQuantity}
             onRemoveItem={handleRemoveItem}
             onClearCart={handleClearCart}
-            onProceedToCheckout={() => {
-              if (!requireAuth()) return;
-              setCurrentScreen('checkout');
-            }}
+            onProceedToCheckout={() => setCurrentScreen('checkout')}
             onContinueShopping={() => setCurrentScreen('catalog')}
             onOpenLogin={() => setShowLoginModal(true)}
           />
@@ -801,6 +883,7 @@ export default function App() {
         {currentScreen === 'success' && (
           <OrderSuccessScreen
             order={lastCompletedOrder || orders[0]}
+            isReceiptOpen={Boolean(selectedReceiptOrder)}
             onHome={() => setCurrentScreen('welcome')}
             onViewReceipt={() => setSelectedReceiptOrder(lastCompletedOrder || orders[0])}
           />
@@ -811,6 +894,7 @@ export default function App() {
             user={user}
             orders={orders}
             onSelectOrder={(ord) => setSelectedReceiptOrder(ord)}
+            onMarkOrderCompleted={handleMarkOrderCompleted}
             onBackToCatalog={() => setCurrentScreen('catalog')}
             onOpenLogin={() => setShowLoginModal(true)}
           />

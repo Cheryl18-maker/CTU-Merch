@@ -9,12 +9,13 @@ export default function CheckoutScreen({
   onBackToCart,
   onOpenTopUp
 }) {
-  const [paymentMethod, setPaymentMethod] = useState('Campus Student Wallet');
+  const isGuest = user?.isGuest;
+  const [paymentMethod, setPaymentMethod] = useState(isGuest ? 'Cash at Counter' : 'Campus Student Wallet');
   const subtotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
   const discount = appliedCoupon ? Math.min(subtotal, Number(appliedCoupon.discount || 0)) : 0;
   const finalTotal = Math.max(0, subtotal - discount);
 
-  const paymentOptions = [
+  const allPaymentOptions = [
     {
       id: 'Campus Student Wallet',
       title: 'Campus Student Wallet',
@@ -37,6 +38,10 @@ export default function CheckoutScreen({
       badge: 'Instant QR'
     }
   ];
+
+  const paymentOptions = isGuest
+    ? allPaymentOptions.filter((opt) => opt.id !== 'Campus Student Wallet')
+    : allPaymentOptions;
 
   return (
     <div className="flex flex-col flex-1 bg-ctu-bg pb-36 select-none animate-fadeIn">

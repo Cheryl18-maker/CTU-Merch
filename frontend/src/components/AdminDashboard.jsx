@@ -119,10 +119,30 @@ export default function AdminDashboard({
   const [selectedRewardForCode, setSelectedRewardForCode] = useState('');
   const [customVoucherCode, setCustomVoucherCode] = useState('');
   const [adminOrders, setAdminOrders] = useState([]);
+  const [orderStatusFilter, setOrderStatusFilter] = useState('All');
   const [loadingExtra, setLoadingExtra] = useState(false);
 
-  // Route guard
-  if (user?.isGuest || user?.role !== 'Admin') {
+  const isAdmin = !user?.isGuest && user?.role === 'Admin';
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    if (activeTab === 'coupons') {
+      setLoadingExtra(true);
+      fetchSupabaseVouchers().then((data) => {
+        if (data) setVouchers(data);
+        setLoadingExtra(false);
+      });
+    } else if (activeTab === 'orders') {
+      setLoadingExtra(true);
+      fetchSupabaseOrders().then((data) => {
+        if (data) setAdminOrders(data);
+        setLoadingExtra(false);
+      });
+    }
+  }, [activeTab, isAdmin]);
+
+  // Route guard (must be after all hooks)
+  if (!isAdmin) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[70vh] p-6 text-center select-none animate-fadeIn">
         <div className="w-20 h-20 rounded-3xl bg-red-50 text-red-500 flex items-center justify-center mb-4 border border-red-200">
@@ -146,22 +166,6 @@ export default function AdminDashboard({
     setStatusBanner({ type, text });
     setTimeout(() => setStatusBanner(null), 4000);
   };
-
-  useEffect(() => {
-    if (activeTab === 'coupons') {
-      setLoadingExtra(true);
-      fetchSupabaseVouchers().then((data) => {
-        if (data) setVouchers(data);
-        setLoadingExtra(false);
-      });
-    } else if (activeTab === 'orders') {
-      setLoadingExtra(true);
-      fetchSupabaseOrders().then((data) => {
-        if (data) setAdminOrders(data);
-        setLoadingExtra(false);
-      });
-    }
-  }, [activeTab]);
 
   // ── PRODUCT CRUD ───────────────────────────────────────────────────────────
 
@@ -646,46 +650,77 @@ export default function AdminDashboard({
         )}
 
         {/* ── TAB 3: ORDERS ───────────────────────────────────────────────── */}
-        {activeTab === 'orders' && (
-          <div className="space-y-4">
-            <h3 className="text-lg font-black text-ctu-dark">Recent Kiosk Orders</h3>
-            {loadingExtra ? (
-              <div className="py-8 text-xs text-ctu-muted flex items-center gap-2">
-                <Loader2 size={15} className="animate-spin" />
-                <span>Loading orders…</span>
+        {activeTab === 'orders' && (() => {
+          const orderStatuses = ['All', 'Pending', 'Preparing', 'Ready for Pickup', 'Completed', 'Cancelled'];
+          const filteredOrders = orderStatusFilter === 'All'
+            ? adminOrders
+            : adminOrders.filter((o) => o.status === orderStatusFilter);
+
+          return (
+            <div className="space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <h3 className="text-lg font-black text-ctu-dark">Recent Kiosk Orders</h3>
+                <div className="flex flex-wrap gap-1.5">
+                  {orderStatuses.map((status) => {
+                    const count = status === 'All'
+                      ? adminOrders.length
+                      : adminOrders.filter((o) => o.status === status).length;
+                    const active = orderStatusFilter === status;
+                    return (
+                      <button
+                        key={status}
+                        onClick={() => setOrderStatusFilter(status)}
+                        className={`px-3 py-1.5 rounded-xl text-[11px] font-black transition-all border ${
+                          active
+                            ? 'bg-ctu-orange text-white border-orange-400 shadow-xs'
+                            : 'bg-white text-ctu-muted hover:text-ctu-dark border-ctu-border'
+                        }`}
+                      >
+                        {status} ({count})
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            ) : adminOrders.length === 0 ? (
-              <div className="bg-white rounded-3xl p-8 text-center border border-ctu-border text-xs text-ctu-muted">
-                No orders recorded yet.
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {adminOrders.map((ord) => (
-                  <div
-                    key={ord.id}
-                    className="bg-white rounded-3xl p-4 border border-ctu-border shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                  >
-                    <div>
-                      <p className="font-mono text-xs font-black text-ctu-dark">{ord.id}</p>
-                      <p className="text-[11px] text-ctu-muted">
-                        {ord.date} · {ord.paymentMethod} · ₱{Number(ord.total || 0).toFixed(2)}
-                      </p>
-                    </div>
-                    <select
-                      value={ord.status}
-                      onChange={(e) => handleOrderStatusChange(ord.id, e.target.value)}
-                      className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold text-ctu-dark"
+
+              {loadingExtra ? (
+                <div className="py-8 text-xs text-ctu-muted flex items-center gap-2">
+                  <Loader2 size={15} className="animate-spin" />
+                  <span>Loading orders…</span>
+                </div>
+              ) : filteredOrders.length === 0 ? (
+                <div className="bg-white rounded-3xl p-8 text-center border border-ctu-border text-xs text-ctu-muted">
+                  No {orderStatusFilter === 'All' ? '' : `${orderStatusFilter.toLowerCase()} `}orders recorded yet.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {filteredOrders.map((ord) => (
+                    <div
+                      key={ord.id}
+                      className="bg-white rounded-3xl p-4 border border-ctu-border shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                     >
-                      {['Pending', 'Preparing', 'Ready for Pickup', 'Completed', 'Cancelled'].map((s) => (
-                        <option key={s} value={s}>{s}</option>
-                      ))}
-                    </select>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
+                      <div>
+                        <p className="font-mono text-xs font-black text-ctu-dark">{ord.id}</p>
+                        <p className="text-[11px] text-ctu-muted">
+                          {ord.date} · {ord.paymentMethod} · ₱{Number(ord.total || 0).toFixed(2)}
+                        </p>
+                      </div>
+                      <select
+                        value={ord.status}
+                        onChange={(e) => handleOrderStatusChange(ord.id, e.target.value)}
+                        className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold text-ctu-dark"
+                      >
+                        {['Pending', 'Preparing', 'Ready for Pickup', 'Completed', 'Cancelled'].map((s) => (
+                          <option key={s} value={s}>{s}</option>
+                        ))}
+                      </select>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })()}
       </div>
 
       {/* ── PRODUCT MODAL FORM ────────────────────────────────────────────── */}

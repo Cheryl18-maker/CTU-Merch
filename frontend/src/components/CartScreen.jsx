@@ -228,23 +228,13 @@ export default function CartScreen({
               + Add More Items
             </button>
 
-            {user?.isGuest ? (
-              <button
-                onClick={onOpenLogin}
-                className="flex-1 sm:flex-none px-8 py-4 bg-ctu-orange hover:bg-orange-600 active:scale-95 text-white rounded-2xl text-sm font-black flex items-center justify-center gap-2 shadow-xl transition-all border-2 border-orange-400"
-              >
-                <LogIn size={18} />
-                <span>Log In to Checkout</span>
-              </button>
-            ) : (
-              <button
-                onClick={onProceedToCheckout}
-                className="flex-1 sm:flex-none px-8 py-4 bg-ctu-orange hover:bg-orange-600 active:scale-95 text-white rounded-2xl text-sm font-black flex items-center justify-center gap-2 shadow-xl transition-all border-2 border-orange-400"
-              >
-                <span>Proceed to Checkout</span>
-                <ArrowRight size={18} />
-              </button>
-            )}
+            <button
+              onClick={onProceedToCheckout}
+              className="flex-1 sm:flex-none px-8 py-4 bg-ctu-orange hover:bg-orange-600 active:scale-95 text-white rounded-2xl text-sm font-black flex items-center justify-center gap-2 shadow-xl transition-all border-2 border-orange-400"
+            >
+              <span>Proceed to Checkout</span>
+              <ArrowRight size={18} />
+            </button>
           </div>
 
         </div>

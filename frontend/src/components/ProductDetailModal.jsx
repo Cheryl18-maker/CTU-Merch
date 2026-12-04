@@ -2,22 +2,25 @@ import React, { useState } from 'react';
 import { X, Check, Minus, Plus, ShoppingBag } from 'lucide-react';
 
 export default function ProductDetailModal({ product, onClose, onAddToCart }) {
+  const [selectedSize, setSelectedSize] = useState(product?.sizes?.[0] || 'Standard');
+  const [selectedColor, setSelectedColor] = useState(product?.colors?.[0]?.name || 'Standard');
+  const [quantity, setQuantity] = useState(1);
+  const [activeImage, setActiveImage] = useState(product?.gallery?.[0] || product?.image);
+
   if (!product) return null;
 
-  const [selectedSize, setSelectedSize] = useState(product.sizes?.[0] || 'Standard');
-  const [selectedColor, setSelectedColor] = useState(product.colors?.[0]?.name || 'Standard');
-  const [quantity, setQuantity] = useState(1);
-  const [activeImage, setActiveImage] = useState(product.gallery?.[0] || product.image);
-
-  const subtotal = product.price * quantity;
+  const isOutOfStock = !product.inStock || (product.stockCount !== undefined && product.stockCount <= 0);
+  const maxStock = product.stockCount > 0 ? product.stockCount : 99;
+  const subtotal = Number(product.price || 0) * quantity;
 
   const handleAddToCart = () => {
+    if (isOutOfStock) return;
     onAddToCart({
       id: product.id,
       name: product.name,
       size: selectedSize,
       color: selectedColor,
-      price: product.price,
+      price: Number(product.price || 0),
       quantity: quantity,
       image: activeImage || product.image
     });
@@ -25,7 +28,10 @@ export default function ProductDetailModal({ product, onClose, onAddToCart }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-xs animate-fadeIn select-none">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-xs animate-fadeIn select-none"
+    >
       <div 
         className="bg-white w-full max-w-lg rounded-t-[32px] sm:rounded-[32px] max-h-[92vh] flex flex-col overflow-hidden shadow-2xl animate-slideUp"
         onClick={(e) => e.stopPropagation()}
@@ -74,9 +80,13 @@ export default function ProductDetailModal({ product, onClose, onAddToCart }) {
             </p>
 
             {/* Stock status indicator */}
-            <div className="flex items-center gap-1.5 mt-2 text-xs font-semibold text-ctu-green">
-              <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-              <span>In stock · {product.stockInfo || 'Available for immediate pickup'}</span>
+            <div className={`flex items-center gap-1.5 mt-2 text-xs font-semibold ${isOutOfStock ? 'text-red-600' : 'text-ctu-green'}`}>
+              <span className={`w-2 h-2 rounded-full ${isOutOfStock ? 'bg-red-500' : 'bg-emerald-500'}`}></span>
+              <span>
+                {isOutOfStock
+                  ? 'Out of stock'
+                  : `In stock · ${product.stockInfo || 'Available for immediate pickup'}`}
+              </span>
             </div>
           </div>
 
@@ -155,8 +165,9 @@ export default function ProductDetailModal({ product, onClose, onAddToCart }) {
               </button>
               <span className="font-extrabold text-sm text-ctu-dark">{quantity}</span>
               <button
-                onClick={() => setQuantity(quantity + 1)}
-                className="w-9 h-9 rounded-lg bg-ctu-orangeLight hover:bg-orange-200 flex items-center justify-center text-ctu-orange transition-colors"
+                onClick={() => setQuantity(Math.min(maxStock, quantity + 1))}
+                disabled={isOutOfStock || quantity >= maxStock}
+                className="w-9 h-9 rounded-lg bg-ctu-orangeLight hover:bg-orange-200 disabled:opacity-40 flex items-center justify-center text-ctu-orange transition-colors"
               >
                 <Plus size={15} />
               </button>
@@ -186,10 +197,11 @@ export default function ProductDetailModal({ product, onClose, onAddToCart }) {
           </button>
           <button
             onClick={handleAddToCart}
-            className="w-2/3 py-3 bg-ctu-orange hover:bg-orange-600 text-white font-extrabold text-xs rounded-xl shadow-md flex items-center justify-center gap-2 transition-all active:scale-98"
+            disabled={isOutOfStock}
+            className="w-2/3 py-3 bg-ctu-orange hover:bg-orange-600 disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-extrabold text-xs rounded-xl shadow-md flex items-center justify-center gap-2 transition-all active:scale-98"
           >
             <ShoppingBag size={17} />
-            <span>Add to Cart · ₱{subtotal.toFixed(2)}</span>
+            <span>{isOutOfStock ? 'Out of Stock' : `Add to Cart · ₱${subtotal.toFixed(2)}`}</span>
           </button>
         </div>
       </div>

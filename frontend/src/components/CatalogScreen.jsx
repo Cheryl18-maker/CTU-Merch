@@ -174,7 +174,9 @@ export default function CatalogScreen({
           </div>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
-            {sortedProducts.map((product) => (
+            {sortedProducts.map((product) => {
+              const isOutOfStock = !product.inStock || (product.stockCount !== undefined && product.stockCount <= 0);
+              return (
               <div
                 key={product.id}
                 onClick={() => onSelectProduct(product)}
@@ -186,7 +188,7 @@ export default function CatalogScreen({
                     <img
                       src={product.image}
                       alt={product.name}
-                      className="w-full h-full object-cover group-hover:scale-106 transition-transform duration-300"
+                      className={`w-full h-full object-cover group-hover:scale-106 transition-transform duration-300 ${isOutOfStock ? 'opacity-50 grayscale' : ''}`}
                       onError={(e) => {
                         e.target.src = '/assets/products/prod_1.png';
                       }}
@@ -194,6 +196,11 @@ export default function CatalogScreen({
                     {product.tag && (
                       <span className="absolute top-2.5 left-2.5 bg-white/95 backdrop-blur-sm text-[9px] font-black px-2 py-0.5 rounded-md text-ctu-dark uppercase tracking-wider shadow-xs border border-gray-100">
                         {product.tag}
+                      </span>
+                    )}
+                    {isOutOfStock && (
+                      <span className="absolute bottom-2.5 right-2.5 bg-red-600 text-white text-[9px] font-black px-2 py-0.5 rounded-md uppercase tracking-wider shadow-xs">
+                        Out of Stock
                       </span>
                     )}
                   </div>
@@ -220,19 +227,25 @@ export default function CatalogScreen({
                   </div>
 
                   <button
+                    disabled={isOutOfStock}
                     onClick={(e) => {
                       e.stopPropagation();
-                      onQuickAdd(product);
+                      if (!isOutOfStock) onQuickAdd(product);
                     }}
-                    className="h-10 px-3.5 rounded-xl bg-ctu-orangeLight text-ctu-orange hover:bg-ctu-orange hover:text-white flex items-center justify-center gap-1.5 transition-all shadow-xs active:scale-90 font-black text-xs border border-orange-200"
-                    title="Quick Add to Bag"
+                    className={`h-10 px-3.5 rounded-xl flex items-center justify-center gap-1.5 transition-all font-black text-xs border ${
+                      isOutOfStock
+                        ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed'
+                        : 'bg-ctu-orangeLight text-ctu-orange hover:bg-ctu-orange hover:text-white shadow-xs active:scale-90 border-orange-200'
+                    }`}
+                    title={isOutOfStock ? 'Out of Stock' : 'Quick Add to Bag'}
                   >
                     <Plus size={16} />
-                    <span>ADD</span>
+                    <span>{isOutOfStock ? 'SOLD OUT' : 'ADD'}</span>
                   </button>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

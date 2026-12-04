@@ -191,6 +191,7 @@ CREATE POLICY "Public Read Announcements" ON public.announcements FOR SELECT USI
 
 -- Allow kiosk write operations (orders, topup, wallet, items)
 CREATE POLICY "Kiosk Insert Orders" ON public.orders FOR INSERT WITH CHECK (true);
+CREATE POLICY "Kiosk Update Orders" ON public.orders FOR UPDATE USING (true);
 CREATE POLICY "Kiosk Insert Order Items" ON public.order_items FOR INSERT WITH CHECK (true);
 CREATE POLICY "Kiosk Update Profiles" ON public.profiles FOR UPDATE USING (true);
 CREATE POLICY "Kiosk Insert Wallet Tx" ON public.wallet_transactions FOR INSERT WITH CHECK (true);

@@ -1,10 +1,11 @@
 import React from 'react';
-import { ChevronRight, PackageCheck, ArrowLeft, LogIn, Lock } from 'lucide-react';
+import { ChevronRight, PackageCheck, ArrowLeft, LogIn, Lock, CheckCircle2 } from 'lucide-react';
 
 export default function OrderHistoryScreen({
   user,
   orders,
   onSelectOrder,
+  onMarkOrderCompleted,
   onBackToCatalog,
   onOpenLogin
 }) {
@@ -86,7 +87,11 @@ export default function OrderHistoryScreen({
                 <span className={`text-[10px] font-extrabold px-2.5 py-1 rounded-full ${
                   order.status === 'Ready for Pickup'
                     ? 'bg-orange-50 text-ctu-orange border border-orange-200'
-                    : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    : order.status === 'Completed'
+                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    : order.status === 'Pending'
+                    ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                    : 'bg-blue-50 text-blue-700 border border-blue-200'
                 }`}>
                   {order.status}
                 </span>
@@ -107,16 +112,30 @@ export default function OrderHistoryScreen({
               </div>
 
               {/* Total & Action */}
-              <div className="flex items-center justify-between pt-2 border-t border-gray-100">
+              <div className="flex items-center justify-between pt-2 border-t border-gray-100 gap-2">
                 <div>
                   <span className="text-[10px] text-ctu-muted block">Total Paid:</span>
                   <span className="font-black text-sm text-ctu-orange">
                     ₱{Number(order.total || 0).toFixed(2)}
                   </span>
                 </div>
-                <div className="flex items-center gap-1 text-xs font-bold text-ctu-dark">
-                  <span>View Pass</span>
-                  <ChevronRight size={16} />
+                <div className="flex items-center gap-2">
+                  {order.status === 'Ready for Pickup' && onMarkOrderCompleted && (
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onMarkOrderCompleted(order.id);
+                      }}
+                      className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[11px] font-black flex items-center gap-1 shadow-xs transition-colors"
+                    >
+                      <CheckCircle2 size={13} />
+                      <span>Order Received</span>
+                    </button>
+                  )}
+                  <div className="flex items-center gap-1 text-xs font-bold text-ctu-dark">
+                    <span>View Receipt</span>
+                    <ChevronRight size={16} />
+                  </div>
                 </div>
               </div>
             </div>

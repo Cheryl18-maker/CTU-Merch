@@ -9,7 +9,10 @@ export default function ReceiptModal({ order, onClose }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs select-none animate-fadeIn">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs select-none animate-fadeIn"
+    >
       <div 
         className="bg-white w-full max-w-sm rounded-[32px] overflow-hidden shadow-2xl flex flex-col max-h-[90vh] animate-scaleUp"
         onClick={(e) => e.stopPropagation()}
@@ -76,15 +79,21 @@ export default function ReceiptModal({ order, onClose }) {
           <div className="space-y-1 text-xs">
             <div className="flex justify-between text-gray-500">
               <span>Subtotal:</span>
-              <span>₱{order.subtotal?.toFixed(2)}</span>
+              <span>₱{Number(order.subtotal || 0).toFixed(2)}</span>
             </div>
+            {Number(order.discount || 0) > 0 && (
+              <div className="flex justify-between text-emerald-600 font-bold">
+                <span>Coupon Discount:</span>
+                <span>-₱{Number(order.discount).toFixed(2)}</span>
+              </div>
+            )}
             <div className="flex justify-between text-gray-500">
               <span>Tax / Fee:</span>
               <span>₱0.00</span>
             </div>
             <div className="flex justify-between font-black text-sm text-ctu-dark pt-1 border-t border-gray-200">
               <span>Total Paid:</span>
-              <span className="text-ctu-orange">₱{order.total?.toFixed(2)}</span>
+              <span className="text-ctu-orange">₱{Number(order.total || 0).toFixed(2)}</span>
             </div>
           </div>
 

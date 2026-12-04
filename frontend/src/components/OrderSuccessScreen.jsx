@@ -1,11 +1,24 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { CheckCircle2, QrCode, Printer, Home, MapPin, Clock, Sparkles } from 'lucide-react';
 
 export default function OrderSuccessScreen({
   order,
+  isReceiptOpen,
   onHome,
   onViewReceipt
 }) {
+  const [countdown, setCountdown] = useState(5);
+
+  useEffect(() => {
+    if (!order || isReceiptOpen) return;
+    if (countdown <= 0) {
+      onHome();
+      return;
+    }
+    const timer = setTimeout(() => setCountdown((c) => c - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [countdown, order, isReceiptOpen, onHome]);
+
   if (!order) return null;
 
   return (
@@ -62,7 +75,7 @@ export default function OrderSuccessScreen({
             </div>
           </div>
 
-          {order.pointsEarned && (
+          {order.pointsEarned > 0 && (
             <div className="flex items-center justify-center gap-1.5 text-xs font-bold text-ctu-orange bg-ctu-orangeLight py-2 rounded-xl">
               <Sparkles size={15} />
               <span>+{order.pointsEarned} CTU Reward Points earned!</span>
@@ -89,6 +102,11 @@ export default function OrderSuccessScreen({
 
         {/* Action Buttons */}
         <div className="space-y-2 pt-2">
+          <p className="text-center text-[11px] font-bold text-ctu-muted">
+            {isReceiptOpen
+              ? 'Auto-redirect paused while viewing receipt'
+              : `Redirecting to Home in ${countdown}s…`}
+          </p>
           <button
             onClick={onViewReceipt}
             className="w-full py-3.5 bg-white border border-ctu-border hover:bg-gray-50 text-ctu-dark rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 shadow-xs transition-colors"

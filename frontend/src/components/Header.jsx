@@ -167,15 +167,14 @@ export default function Header({
                 <span>₱{user?.balance?.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
               </button>
 
-              <button
-                onClick={onOpenLogin}
-                className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-gray-100 hover:bg-gray-200 transition-colors text-xs font-bold text-ctu-dark border border-gray-200"
-                title="Account"
+              <div
+                className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-gray-100 text-xs font-bold text-ctu-dark border border-gray-200"
+                title={user?.email || 'Signed in account'}
               >
                 <div className="w-2 h-2 rounded-full bg-emerald-500" />
                 <User size={14} className="text-gray-600" />
                 <span className="hidden sm:inline">{user?.name?.split(' ')[0]}</span>
-              </button>
+              </div>
 
               <button
                 onClick={onLogout}
