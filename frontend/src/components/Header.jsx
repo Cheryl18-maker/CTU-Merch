@@ -114,6 +114,7 @@ export default function Header({
 
           {isAdmin && (
             <button
+              id="nav-admin"
               onClick={() => onNavigate('admin')}
               className={`px-4 py-2 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 ${
                 currentScreen === 'admin'
@@ -133,6 +134,7 @@ export default function Header({
           {/* Mobile Admin shortcut */}
           {isAdmin && (
             <button
+              id="nav-admin"
               onClick={() => onNavigate('admin')}
               className={`md:hidden flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-black border transition-colors ${
                 currentScreen === 'admin'
@@ -148,6 +150,7 @@ export default function Header({
           {/* Guest: show Log In button */}
           {isGuest ? (
             <button
+              id="btn-header-login"
               onClick={onOpenLogin}
               className="flex items-center gap-2 px-4 py-2 rounded-xl bg-ctu-orange hover:bg-orange-600 active:scale-95 transition-all text-white text-xs font-black border-2 border-orange-400 shadow-sm"
               title="Log in to your campus account"

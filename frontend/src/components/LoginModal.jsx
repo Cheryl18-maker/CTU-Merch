@@ -129,7 +129,7 @@ export default function LoginModal({ isOpen, onClose, onLogin, onContinueAsGuest
 
           {/* Error / Success */}
           {error && (
-            <div className="flex items-center gap-2 px-3 py-2.5 bg-red-50 border border-red-200 rounded-2xl text-red-600 text-xs font-semibold">
+            <div id="login-error" className="flex items-center gap-2 px-3 py-2.5 bg-red-50 border border-red-200 rounded-2xl text-red-600 text-xs font-semibold">
               <AlertCircle size={15} className="shrink-0" />
               <span>{error}</span>
             </div>
@@ -151,6 +151,7 @@ export default function LoginModal({ isOpen, onClose, onLogin, onContinueAsGuest
                 <div className="relative">
                   <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
                   <input
+                    id="input-login-email"
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -169,6 +170,7 @@ export default function LoginModal({ isOpen, onClose, onLogin, onContinueAsGuest
                 <div className="relative">
                   <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
                   <input
+                    id="input-login-password"
                     type={showPassword ? 'text' : 'password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -189,6 +191,7 @@ export default function LoginModal({ isOpen, onClose, onLogin, onContinueAsGuest
               {/* Submit */}
               <div className="space-y-3 pt-1">
                 <button
+                  id="btn-login-submit"
                   type="submit"
                   disabled={loading}
                   className="w-full py-4 bg-ctu-orange hover:bg-orange-600 disabled:opacity-60 text-white rounded-2xl text-sm font-black tracking-wider transition-all shadow-lg flex items-center justify-center gap-2 border-2 border-orange-400"
@@ -198,6 +201,7 @@ export default function LoginModal({ isOpen, onClose, onLogin, onContinueAsGuest
                 </button>
 
                 <button
+                  id="btn-continue-guest"
                   type="button"
                   onClick={handleGuest}
                   className="w-full py-4 bg-gray-100 hover:bg-gray-200 text-ctu-dark rounded-2xl text-sm font-black tracking-wider transition-all flex items-center justify-center gap-2 border border-gray-200"
@@ -248,6 +252,7 @@ export default function LoginModal({ isOpen, onClose, onLogin, onContinueAsGuest
                 <div className="relative">
                   <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
                   <input
+                    id="input-login-email"
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -266,6 +271,7 @@ export default function LoginModal({ isOpen, onClose, onLogin, onContinueAsGuest
                 <div className="relative">
                   <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
                   <input
+                    id="input-login-password"
                     type={showPassword ? 'text' : 'password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
